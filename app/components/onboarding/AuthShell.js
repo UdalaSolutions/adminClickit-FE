@@ -1,6 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
+import heroImage from '../../../public/onboarding/auth-hero.jpg';
 
 // Split screen for every auth page: brand panel on large screens, form on the right
 export default function AuthShell({ title, subtitle, backHref, children }) {
@@ -10,12 +11,15 @@ export default function AuthShell({ title, subtitle, backHref, children }) {
 			<aside className='hidden lg:block sticky top-0 h-screen overflow-hidden bg-[#D5C70F]'>
 				{/* Stock photo (Unsplash, free under the Unsplash License). The yellow
 				    backdrop was extended upwards so the photo fills a tall panel. */}
+				{/* Lazy: the panel is hidden on phones, so they never download it.
+				    The static import gives a blurred preview while it loads. */}
 				<Image
-					src='/onboarding/auth-hero.jpg'
+					src={heroImage}
 					alt=''
 					aria-hidden
 					fill
-					priority
+					loading='lazy'
+					placeholder='blur'
 					sizes='(min-width: 1024px) 42vw, 0px'
 					className='object-cover object-bottom'
 				/>
@@ -25,7 +29,7 @@ export default function AuthShell({ title, subtitle, backHref, children }) {
 						alt='Clickit'
 						width={120}
 						height={37}
-						priority
+						loading='lazy'
 					/>
 				</div>
 			</aside>
