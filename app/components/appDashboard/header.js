@@ -10,7 +10,7 @@ import { notifications } from '../../utils/utils';
 import { getCurrentUser, displayName, logout } from '../../utils/api';
 
 const formatRole = (role) =>
-	(role || 'ADMIN')
+	(role || 'SUPER_ADMIN')
 		.toLowerCase()
 		.split('_')
 		.map((w) => w.charAt(0).toUpperCase() + w.slice(1))

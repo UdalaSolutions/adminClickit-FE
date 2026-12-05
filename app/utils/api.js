@@ -1,15 +1,48 @@
 // All calls go through the Next.js rewrite in next.config.mjs (/api/* -> backend).
 const BASE_URL = '';
 
-function getToken() {
+export function getToken() {
 	if (typeof window === 'undefined') return null;
 	return localStorage.getItem('token');
+}
+
+// Endpoints the backend leaves open. They never get the token, so an
+// expired one left in storage can't block signing in or signing up.
+const PUBLIC_PATHS = [
+	'/api/user/login',
+	'/api/user/otp/generate',
+	'/api/user/otp/validate',
+];
+// Open, but also used by a signed-in admin to create sub-admins: the token
+// is sent when the session is valid, and a 401 here never forces sign-out.
+const OPTIONAL_AUTH_PATHS = ['/api/user/register'];
+const matches = (list, path) => list.some((p) => path.startsWith(p));
+const isPublic = (path) => matches(PUBLIC_PATHS, path);
+
+// Token missing, expired or rejected: clear the session and go to sign-in
+let redirecting = false;
+function handleUnauthorized() {
+	if (typeof window === 'undefined' || redirecting) return;
+	redirecting = true;
+	logout();
+	try {
+		sessionStorage.setItem('authMessage', 'Your session has expired. Please sign in again.');
+	} catch {}
+	window.location.replace('/signin');
 }
 
 // Backend wraps every response as { data, successfully }.
 // On failure `data` is usually the error message string.
 async function request(path, options = {}) {
-	const token = getToken();
+	const optional = matches(OPTIONAL_AUTH_PATHS, path);
+	const isOpen = isPublic(path) || optional;
+	const token = isPublic(path)
+		? null
+		: optional
+			? hasValidSession()
+				? getToken()
+				: null
+			: getToken();
 	const res = await fetch(`${BASE_URL}${path}`, {
 		...options,
 		headers: {
@@ -18,6 +51,11 @@ async function request(path, options = {}) {
 			...options.headers,
 		},
 	});
+
+	if (!isOpen && (res.status === 401 || res.status === 403)) {
+		handleUnauthorized();
+		throw new Error('Your session has expired. Please sign in again.');
+	}
 
 	const json = await res.json().catch(() => ({}));
 
@@ -45,11 +83,40 @@ export const api = {
 	delete: (path) => request(path, { method: 'DELETE' }),
 };
 
-// GET list endpoints return { data: { <key>: [...] } }
+// GET list endpoints are paged (page is 0-based):
+//   { data: { <key>: [...], page, size, totalElements, totalPages } }
+const PAGE_SIZE = 100;
+const MAX_PAGES = 100; // safety stop: 10,000 rows
+const PARALLEL = 4;
+
+async function getPage(path, key, page, size) {
+	const sep = path.includes('?') ? '&' : '?';
+	const json = await api.get(`${path}${sep}page=${page}&size=${size}`);
+	const d = json.data || {};
+	return {
+		items: Array.isArray(d[key]) ? d[key] : [],
+		totalPages: typeof d.totalPages === 'number' ? d.totalPages : 1,
+		size: typeof d.size === 'number' && d.size > 0 ? d.size : size,
+	};
+}
+
+// Fetches every page and returns one combined list, so tables can search,
+// filter and export across all rows. Later pages load a few at a time.
 export async function getList(path, key) {
-	const json = await api.get(path);
-	const list = json.data?.[key];
-	return Array.isArray(list) ? list : [];
+	const first = await getPage(path, key, 0, PAGE_SIZE);
+	const total = Math.min(first.totalPages, MAX_PAGES);
+	if (total <= 1) return first.items;
+
+	// Use the size the backend actually applied, in case it caps it
+	const pages = Array.from({ length: total - 1 }, (_, i) => i + 1);
+	const rest = [];
+	for (let i = 0; i < pages.length; i += PARALLEL) {
+		const batch = await Promise.all(
+			pages.slice(i, i + PARALLEL).map((p) => getPage(path, key, p, first.size)),
+		);
+		batch.forEach((b) => rest.push(...b.items));
+	}
+	return [...first.items, ...rest];
 }
 
 // POST /api/user/otp/generate — body is the raw email string, NOT { email }
@@ -77,6 +144,14 @@ function decodeJwt(token) {
 	}
 }
 
+// True when a token is stored and its `exp` claim (if any) is still ahead
+export function hasValidSession() {
+	const token = getToken();
+	if (!token) return false;
+	const { exp } = decodeJwt(token);
+	return typeof exp !== 'number' || exp * 1000 > Date.now();
+}
+
 // `profile` lets signup pass the names the user just typed
 export async function login(email, password, profile = {}) {
 	const json = await api.post('/api/user/login', { email, password });
@@ -84,10 +159,22 @@ export async function login(email, password, profile = {}) {
 	const token =
 		typeof d === 'string'
 			? d
-			: d?.token || d?.accessToken || d?.jwt || json.token || null;
+			: d?.token ||
+				d?.accessToken ||
+				d?.access_token ||
+				d?.jwt ||
+				d?.jwtToken ||
+				d?.data?.token ||
+				json.token ||
+				null;
+
+	// Every other endpoint needs the JWT, so a login without one is a failure
+	if (!token) {
+		throw new Error('Signed in, but no access token came back. Please contact support.');
+	}
 
 	if (typeof window !== 'undefined') {
-		if (token) localStorage.setItem('token', token);
+		localStorage.setItem('token', token);
 
 		// The backend's user records have no names, so collect from every source
 		const fromRes = (typeof d === 'object' && (d?.user || d)) || {};
@@ -100,7 +187,7 @@ export async function login(email, password, profile = {}) {
 			lastName:
 				profile.lastName || fromRes.lastName || claims.lastName || known.lastName || '',
 			role:
-				fromRes.userRole || claims.userRole || claims.role || profile.userRole || 'ADMIN',
+				fromRes.userRole || claims.userRole || claims.role || profile.userRole || 'SUPER_ADMIN',
 		};
 		localStorage.setItem('user', JSON.stringify(user));
 		if (user.firstName) rememberName(email, user);
@@ -124,23 +211,10 @@ function rememberName(email, { firstName, lastName }) {
 	} catch {}
 }
 
-// Signed-in admin's backend id (cached on the user after the first lookup)
-export async function getMyUserId() {
-	const user = getCurrentUser();
-	if (!user?.email) return null;
-	if (user.id) return user.id;
-	const users = await getList('/api/user/get-all', 'users');
-	const me = users.find((u) => u.email?.toLowerCase() === user.email.toLowerCase());
-	if (me) updateCurrentUser({ id: me.id, role: me.userRole || user.role });
-	return me?.id || null;
-}
-
-// GET /api/dashboard?period=DAILY|WEEKLY|MONTHLY&userId=
+// GET /api/dashboard?period=DAILY|WEEKLY|MONTHLY
+// The backend works out who is asking from the JWT, so no user id is sent.
 export async function getDashboard(period = 'WEEKLY') {
-	const userId = await getMyUserId().catch(() => null);
-	const qs = new URLSearchParams({ period });
-	if (userId) qs.set('userId', userId);
-	const json = await api.get(`/api/dashboard?${qs}`);
+	const json = await api.get(`/api/dashboard?${new URLSearchParams({ period })}`);
 	return json.data || {};
 }
 

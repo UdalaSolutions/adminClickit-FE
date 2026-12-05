@@ -35,8 +35,8 @@ const CreateSubAdminModal = ({
 
 	const adminRoles = [
 		{ value: '', label: 'Select admin role' },
+		// Backend CreateUserRequest.userRole: ADMIN | SUPER_ADMIN
 		{ value: 'ADMIN', label: 'Admin' },
-		{ value: 'MANAGER', label: 'Manager' },
 		{ value: 'SUPER_ADMIN', label: 'Super Admin' },
 	];
 

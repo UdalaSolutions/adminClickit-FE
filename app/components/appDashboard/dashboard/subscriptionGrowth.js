@@ -28,7 +28,8 @@ const SubscriptionGrowth = ({ growth, loading }) => {
 	const toggle = (key) => setHidden((h) => ({ ...h, [key]: !h[key] }));
 
 	const chartData = toChartData(growth);
-	const hasData = chartData.length > 0;
+	// The backend always sends the buckets, so "no data" means every value is 0
+	const hasData = chartData.some((p) => p.daily || p.weekly || p.monthly);
 	const getChartData = () => chartData;
 
 	const EmptyState = () => (

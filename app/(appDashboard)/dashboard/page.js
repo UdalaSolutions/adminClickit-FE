@@ -27,12 +27,22 @@ const Dashboard = () => {
 				if (cancelled) return;
 				setData(d);
 
-				// Backend knows the admin's name — use it if we don't have one yet
-				const name = d.adminInfo?.name?.trim();
+				// adminInfo: { name, email, role: "Super_admin" } — the backend's
+				// record is the source of truth for the header's name and role
+				const info = d.adminInfo || {};
 				const me = getCurrentUser();
-				if (name && me && !me.firstName) {
-					const [firstName, ...rest] = name.split(/\s+/);
-					updateCurrentUser({ firstName, lastName: rest.join(' ') });
+				if (me) {
+					const changes = {};
+					const name = info.name?.trim();
+					if (name) {
+						const [firstName, ...rest] = name.split(/\s+/);
+						const lastName = rest.join(' ');
+						if (firstName !== me.firstName || lastName !== (me.lastName || ''))
+							Object.assign(changes, { firstName, lastName });
+					}
+					const role = info.role?.trim().toUpperCase();
+					if (role && role !== me.role) changes.role = role;
+					if (Object.keys(changes).length) updateCurrentUser(changes);
 				}
 			})
 			.catch((err) => {

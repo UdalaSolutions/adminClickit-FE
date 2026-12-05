@@ -1,12 +1,15 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { MoreVertical, ChevronLeft, ChevronRight } from 'lucide-react';
+import { MoreVertical } from 'lucide-react';
 import { getList } from '../../utils/api';
 import { withPlus } from '../../utils/format';
 import TableSkeleton from '../../components/common/TableSkeleton';
 import TableToolbar from '../../components/common/TableToolbar';
+import Pagination from '../../components/common/Pagination';
 import { exportCsv } from '../../utils/exportCsv';
+
+const PAGE_SIZE = 10;
 
 const PLAN_OPTIONS = [
 	{ value: 'All Plans', label: 'All plans' },
@@ -71,6 +74,13 @@ const Users = () => {
 				)),
 	);
 
+	const [page, setPage] = useState(1);
+	// Back to page 1 when the filters change
+	useEffect(() => {
+		setPage(1);
+	}, [search, selectedPlan]);
+	const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
 	const handleExport = () =>
 		exportCsv(
 			`subscribers-${new Date().toISOString().slice(0, 10)}.csv`,
@@ -129,7 +139,7 @@ const Users = () => {
 								</td>
 							</tr>
 						) : (
-							filtered.map((user, index) => (
+							pageRows.map((user, index) => (
 								<tr
 									key={index}
 									className='border-b border-[#E6E6E6] hover:bg-gray-50 transition-colors'>
@@ -165,22 +175,13 @@ const Users = () => {
 				</table>
 			</div>
 
-			{/* Pagination */}
-			<div className='flex items-center justify-end gap-2 mt-6'>
-				<ChevronLeft
-					className='text-[#ecc78e]'
-					sizes={24}
-				/>
-
-				<button className='px-4 py-2 border border-[#faaa32] rounded-full font-medium'>
-					1
-				</button>
-
-				<ChevronRight
-					className='text-[#ecc78e]'
-					sizes={24}
-				/>
-			</div>
+			<Pagination
+				page={page}
+				pageSize={PAGE_SIZE}
+				total={filtered.length}
+				onPageChange={setPage}
+				className='mt-6'
+			/>
 		</div>
 	);
 };

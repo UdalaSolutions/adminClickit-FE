@@ -37,3 +37,13 @@ body {
 .no-scrollbar::-webkit-scrollbar {
 	display: none; /* Chrome, Safari */
 }
+
+/* Keep autofilled fields white instead of Chrome's blue */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+	-webkit-box-shadow: 0 0 0 1000px #ffffff inset;
+	-webkit-text-fill-color: #1a1a1a;
+	caret-color: #1a1a1a;
+	transition: background-color 9999s ease-out 0s;
+}

@@ -1,9 +1,11 @@
 import Header from '../components/appDashboard/header';
 import Sidebar from '../components/appDashboard/sidebar';
 import DashboardShell from '../components/appDashboard/shell';
+import RequireAuth from '../components/common/RequireAuth';
 
 export default function Layout({ children }) {
 	return (
+		<RequireAuth>
 		<DashboardShell>
 			<div className='min-h-screen bg-background'>
 				<Sidebar />
@@ -13,5 +15,6 @@ export default function Layout({ children }) {
 				</main>
 			</div>
 		</DashboardShell>
+		</RequireAuth>
 	);
 }

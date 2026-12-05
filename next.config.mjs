@@ -12,7 +12,7 @@ const nextConfig = {
     return [
       {
         source: '/api/:path*',
-        destination: 'https://clickit-backend-ctxu.onrender.com/api/:path*',
+        destination: 'https://api.clickitraffle.com/api/:path*',
       },
     ];
   },

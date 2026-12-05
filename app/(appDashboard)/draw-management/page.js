@@ -2,13 +2,16 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { MoreVertical, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { MoreVertical, Plus } from 'lucide-react';
 import { Modal, Select, DatePicker, Button, Dropdown } from 'antd';
 import { toast } from 'react-toastify';
 import dayjs from 'dayjs';
 import { api, getList } from '../../utils/api';
 import TableSkeleton from '../../components/common/TableSkeleton';
 import ConfirmModal from '../../components/common/ConfirmModal';
+import Pagination from '../../components/common/Pagination';
+
+const PAGE_SIZE = 10;
 import DrawDetailsModal, {
 	StatusPill,
 } from '../../components/appDashboard/draws/DrawDetailsModal';
@@ -63,6 +66,13 @@ const DrawManagement = () => {
 	const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 	const [form, setForm] = useState(emptyForm);
 	const [submitting, setSubmitting] = useState(null); // 'schedule' | 'run' | null
+	const [page, setPage] = useState(1);
+	// Stay on a real page if a delete shrinks the list
+	const totalPages = Math.max(1, Math.ceil(draws.length / PAGE_SIZE));
+	useEffect(() => {
+		if (page > totalPages) setPage(totalPages);
+	}, [page, totalPages]);
+	const pageDraws = draws.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
 	const loadDraws = () =>
 		getList('/api/user/draw/get-all', 'draws')
@@ -218,7 +228,7 @@ const DrawManagement = () => {
 								</td>
 							</tr>
 						) : (
-							draws.map((draw) => (
+							pageDraws.map((draw) => (
 								<tr
 									key={draw.id}
 									onClick={() => setDetailsDraw(draw)}
@@ -259,24 +269,13 @@ const DrawManagement = () => {
 				</table>
 			</div>
 
-			{/* Pagination */}
-			<div className='flex items-center justify-end gap-2 mt-6'>
-				<button className='p-2 hover:bg-gray-100 rounded transition-colors'>
-					<ChevronLeft
-						size={20}
-						className='text-[#fad296]'
-					/>
-				</button>
-				<button className='px-4 py-2 border-[#faaa32] border rounded-full font-medium'>
-					1
-				</button>
-				<button className='p-2 hover:bg-gray-100 rounded transition-colors'>
-					<ChevronRight
-						size={20}
-						className='text-[#fad296]'
-					/>
-				</button>
-			</div>
+			<Pagination
+				page={page}
+				pageSize={PAGE_SIZE}
+				total={draws.length}
+				onPageChange={setPage}
+				className='mt-6'
+			/>
 
 			<DrawDetailsModal
 				open={!!detailsDraw}
